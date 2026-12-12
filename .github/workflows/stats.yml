@@ -16,6 +16,11 @@ concurrency:
 
 env:
   PLUGIN_ID: pptx-studio
+  # The data is committed to its own branch, not to main. main's ruleset requires
+  # the CI checks, so a bot commit pushed straight to main is rejected (GH013),
+  # and a daily data commit on main would also crowd the history that releases
+  # are read from. The README loads the badge and chart from this branch.
+  STATS_BRANCH: stats
 
 jobs:
   stats:
@@ -23,11 +28,8 @@ jobs:
     steps:
       # The stats action fails when none of its ids are in Obsidian's stats file,
       # so wait quietly until the plugin shows up there. Being in the community
-      # directory is not enough: as of 2026-11 pptx-studio is listed on
-      # community.obsidian.md but not in this file. Until it is, the README leaves
-      # out the badge and chart, which would only be broken images. Once
-      # .github/stats/ exists, put them back under the README's title; the two
-      # lines are in e5004f0.
+      # directory is not enough: in 2026-11 pptx-studio was listed on
+      # community.obsidian.md but not yet in this file.
       - name: Check the plugin is listed
         id: listed
         run: |
@@ -40,6 +42,20 @@ jobs:
 
       - if: steps.listed.outputs.listed == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The action extends the history.json it finds in its output directory, so
+      # it has to run on top of the stats branch. The first run starts that branch
+      # as an orphan, with none of main's files in it.
+      - if: steps.listed.outputs.listed == 'true'
+        name: Switch to the stats branch
+        run: |
+          if git ls-remote --exit-code --heads origin "$STATS_BRANCH" > /dev/null; then
+            git fetch --depth 1 origin "$STATS_BRANCH"
+            git switch --detach FETCH_HEAD
+          else
+            echo "::notice::No $STATS_BRANCH branch yet; starting it."
+            git switch --orphan "$STATS_BRANCH"
+          fi
 
       - if: steps.listed.outputs.listed == 'true'
         name: Generate badge and chart
@@ -58,6 +74,7 @@ jobs:
           git config user.name  'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add .github/stats
-          # [skip ci] keeps the daily data commit from starting other workflows.
+          # No workflow runs on pushes to the stats branch; [skip ci] keeps it that
+          # way if a push trigger without a branch filter is added later.
           git commit -m 'chore: update Obsidian download stats [skip ci]'
-          git push
+          git push origin "HEAD:refs/heads/$STATS_BRANCH"
