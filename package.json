@@ -33,6 +33,6 @@
     "typescript-eslint": "^8.75.0"
   },
   "dependencies": {
-    "fflate": "^0.8.2"
+    "fflate": "^0.8.4"
   }
 }
