@@ -1,6 +1,6 @@
 import type { Frame } from "./types";
 import { emuToPx } from "./types";
-import { attr, boolAttr, child, numAttr } from "./xml";
+import { attr, boolAttr, child, children, numAttr } from "./xml";
 
 export const EMPTY_FRAME: Frame = { x: 0, y: 0, w: 0, h: 0, rot: 0, flipH: false, flipV: false };
 
@@ -42,6 +42,18 @@ export function geometryName(spPr: Element | null): string {
 	return "rect";
 }
 
+/** a:roundRect's corner radius when the shape sets none, in 1/100000 of the shorter side. */
+const DEFAULT_CORNER = 16667;
+
+/** The corner adjustment of a roundRect, or null when it is absent or not a plain value. */
+export function cornerAdjustment(spPr: Element | null): number | null {
+	const geom = child(spPr, "prstGeom");
+	if (attr(geom, "prst") !== "roundRect") return null;
+	const guide = children(child(geom, "avLst"), "gd").find((gd) => attr(gd, "name") === "adj");
+	const value = /^\s*val\s+(-?\d+)\s*$/.exec(attr(guide, "fmla") ?? "");
+	return value ? Number(value[1]) : null;
+}
+
 export interface GeometryCss {
 	borderRadius?: string;
 	clipPath?: string;
@@ -51,14 +63,24 @@ export interface GeometryCss {
 
 /**
  * Map a preset shape to CSS. Anything unmapped falls back to a rectangle, which
- * keeps position and fill correct even when the silhouette is not.
+ * keeps position and fill correct even when the silhouette is not. A custGeom
+ * only gets here when its own outline could not be read (see customPath.ts).
  */
-export function geometryCss(name: string, w: number, h: number): GeometryCss {
+export function geometryCss(
+	name: string,
+	w: number,
+	h: number,
+	corner: number | null = null,
+): GeometryCss {
 	switch (name) {
 		case "rect":
 		case "custGeom":
 			return { clipped: false };
-		case "roundRect":
+		case "roundRect": {
+			// PowerPoint stops at half the shorter side, where the corners meet.
+			const adj = Math.max(0, Math.min(50000, corner ?? DEFAULT_CORNER));
+			return { borderRadius: `${(Math.min(w, h) * adj) / 100000}px`, clipped: false };
+		}
 		case "round1Rect":
 		case "round2SameRect":
 		case "round2DiagRect":

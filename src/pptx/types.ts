@@ -1,4 +1,5 @@
 import type { ChartModel } from "./chart";
+import type { CustomPath } from "./customPath";
 import type { SlideTransition } from "./transition";
 
 /** The renderer-facing model. Parsing turns OOXML into these; rendering only reads these. */
@@ -166,6 +167,10 @@ export interface TextShape extends ShapeBase {
 	kind: "shape";
 	/** a:prstGeom preset name, e.g. "roundRect". */
 	geom: string;
+	/** A roundRect's corner adjustment, in 1/100000 of its shorter side. */
+	corner?: number | null;
+	/** The outline of a custGeom; without one, `geom` is drawn instead. */
+	paths?: CustomPath[] | null;
 	fill: Fill | null;
 	stroke: Stroke | null;
 	text: TextBody | null;
@@ -181,6 +186,8 @@ export interface ImageShape extends ShapeBase {
 	/** Alt text, also used as the placeholder label for undecodable formats. */
 	label: string;
 	geom: string;
+	/** A roundRect's corner adjustment, in 1/100000 of its shorter side. */
+	corner?: number | null;
 	stroke: Stroke | null;
 }
 

@@ -13,6 +13,7 @@ installDomParser();
 
 import {
 	EMPTY_FRAME,
+	cornerAdjustment,
 	geometryCss,
 	geometryName,
 	isLineGeometry,
@@ -92,13 +93,43 @@ describe("geometryName", () => {
 	});
 });
 
+describe("cornerAdjustment", () => {
+	const roundRect = (guides: string, prst = "roundRect"): Element =>
+		el(`<a:spPr xmlns:a="${A}"><a:prstGeom prst="${prst}"><a:avLst>${guides}</a:avLst></a:prstGeom></a:spPr>`);
+
+	it("reads the adj guide of a roundRect", () => {
+		assert.equal(cornerAdjustment(roundRect('<a:gd name="adj" fmla="val 50000"/>')), 50000);
+	});
+
+	it("is null when there is nothing plain to read", () => {
+		assert.equal(cornerAdjustment(null), null);
+		assert.equal(cornerAdjustment(roundRect("")), null);
+		assert.equal(cornerAdjustment(roundRect('<a:gd name="adj" fmla="*/ w 1 2"/>')), null);
+	});
+
+	it("leaves other presets alone, whose adj means something else", () => {
+		assert.equal(cornerAdjustment(roundRect('<a:gd name="adj" fmla="val 50000"/>', "chevron")), null);
+	});
+});
+
 describe("geometryCss", () => {
 	it("leaves a rectangle unstyled, so it keeps a real CSS border", () => {
 		assert.deepEqual(geometryCss("rect", 100, 50), { clipped: false });
 	});
 
 	it("scales a rounded corner off the shorter side", () => {
-		assert.deepEqual(geometryCss("roundRect", 300, 100), { borderRadius: "16px", clipped: false });
+		assert.deepEqual(geometryCss("roundRect", 300, 100), {
+			borderRadius: "16.667px",
+			clipped: false,
+		});
+	});
+
+	it("follows the shape's own corner adjustment, up to a full half circle", () => {
+		// The numbered badge from issue #51: 26 by 26 with adj 50000 is a circle.
+		assert.equal(geometryCss("roundRect", 26, 26, 50000).borderRadius, "13px");
+		assert.equal(geometryCss("roundRect", 26, 26, 0).borderRadius, "0px");
+		assert.equal(geometryCss("roundRect", 26, 26, 90000).borderRadius, "13px");
+		assert.equal(geometryCss("roundRect", 26, 26, -5).borderRadius, "0px");
 	});
 
 	it("rounds a terminator into a full stadium", () => {

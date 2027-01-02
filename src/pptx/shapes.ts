@@ -1,6 +1,7 @@
 import { emptyChart, parseChartPart } from "./chart";
 import { resolveFillColor } from "./color";
-import { EMPTY_FRAME, geometryName, isLineGeometry, parseChildFrame, parseFrame } from "./geometry";
+import { parseCustomPaths } from "./customPath";
+import { EMPTY_FRAME, cornerAdjustment, geometryName, isLineGeometry, parseChildFrame, parseFrame } from "./geometry";
 import type { ParseContext } from "./style";
 import {
 	colorContext,
@@ -173,6 +174,8 @@ function parseSp(el: Element, ctx: ParseContext, inherit: Inheritance): Shape | 
 		sourcePart: ctx.partPath,
 		frame,
 		geom,
+		corner: cornerAdjustment(spPr),
+		paths: parseCustomPaths(spPr, frame.w, frame.h),
 		fill,
 		stroke,
 		text,
@@ -266,6 +269,7 @@ function parsePic(el: Element, ctx: ParseContext, inherit: Inheritance): Shape |
 		crop: parseCrop(blipFill),
 		label,
 		geom: geometryName(spPr),
+		corner: cornerAdjustment(spPr),
 		stroke: parseStroke(spPr, ctx),
 	};
 }

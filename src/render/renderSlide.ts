@@ -2,6 +2,7 @@ import { geometryCss } from "../pptx/geometry";
 import { safeHref } from "./links";
 import { renderChart } from "./renderChart";
 import { t } from "../i18n";
+import type { CustomPath } from "../pptx/customPath";
 import type {
 	ChartShape,
 	Deck,
@@ -183,14 +184,60 @@ function renderTextShape(shape: TextShape): HTMLElement {
 	const el = positioned(shape.frame, "pptx-shape");
 	if (shape.placeholder) el.dataset.placeholder = shape.placeholder;
 
-	const geo = geometryCss(shape.geom, shape.frame.w, shape.frame.h);
-	if (geo.borderRadius) el.setCssStyles({ borderRadius: geo.borderRadius });
-	if (geo.clipPath) el.setCssStyles({ clipPath: geo.clipPath });
-	applyFill(el, shape.fill);
-	applyStroke(el, shape.stroke, geo.clipped);
+	if (shape.paths) {
+		renderCustomPaths(el, shape, shape.paths);
+	} else {
+		const geo = geometryCss(shape.geom, shape.frame.w, shape.frame.h, shape.corner);
+		if (geo.borderRadius) el.setCssStyles({ borderRadius: geo.borderRadius });
+		if (geo.clipPath) el.setCssStyles({ clipPath: geo.clipPath });
+		applyFill(el, shape.fill);
+		applyStroke(el, shape.stroke, geo.clipped);
+	}
 
 	if (shape.text) el.appendChild(renderTextBody(shape.text));
 	return el;
+}
+
+/**
+ * Paint a custom outline behind the shape's text.
+ *
+ * The fill goes on layers of its own rather than on the shape's element: a clip
+ * path there would cut the text as well. Each a:path gets its own layer because
+ * they are painted one over another; even-odd across all of them would punch
+ * holes where they overlap.
+ */
+function renderCustomPaths(el: HTMLElement, shape: TextShape, paths: CustomPath[]): void {
+	if (shape.fill && shape.fill.kind !== "none") {
+		for (const path of paths) {
+			if (!path.filled) continue;
+			const layer = createDiv();
+			layer.addClass("pptx-fill");
+			layer.setCssStyles({
+				position: "absolute",
+				inset: "0",
+				clipPath: `path(evenodd, "${path.d}")`,
+			});
+			applyFill(layer, shape.fill);
+			el.appendChild(layer);
+		}
+	}
+
+	const outline = paths.filter((path) => path.stroked);
+	if (!shape.stroke || outline.length === 0) return;
+	// Sized in pixels with no viewBox, so a shape with no width or height of its
+	// own, a straight rule, still draws.
+	const svg = createSvg("svg");
+	svg.setAttribute("width", String(Math.max(shape.frame.w, 1)));
+	svg.setAttribute("height", String(Math.max(shape.frame.h, 1)));
+	svg.setCssStyles({ position: "absolute", left: "0", top: "0", overflow: "visible" });
+	for (const { d } of outline) {
+		const path = createSvg("path");
+		path.setAttribute("d", d);
+		path.setAttribute("fill", "none");
+		strokeSvg(path, shape.stroke);
+		svg.appendChild(path);
+	}
+	el.appendChild(svg);
 }
 
 function renderTextBody(body: TextBody): HTMLElement {
@@ -338,7 +385,7 @@ function renderRun(run: Run, scale: number, index: number): HTMLElement {
 function renderImage(shape: ImageShape): HTMLElement {
 	const el = positioned(shape.frame, "pptx-image");
 	el.setCssStyles({ overflow: "hidden" });
-	const geo = geometryCss(shape.geom, shape.frame.w, shape.frame.h);
+	const geo = geometryCss(shape.geom, shape.frame.w, shape.frame.h, shape.corner);
 	if (geo.borderRadius) el.setCssStyles({ borderRadius: geo.borderRadius });
 	if (geo.clipPath) el.setCssStyles({ clipPath: geo.clipPath });
 	applyStroke(el, shape.stroke, geo.clipped);
@@ -477,6 +524,18 @@ function renderGroup(shape: GroupShape): HTMLElement {
 	return el;
 }
 
+/** Stroke an SVG element with a line's colour, width and dash pattern. */
+function strokeSvg(el: SVGElement, stroke: Stroke): void {
+	el.setAttribute("stroke", stroke.color);
+	el.setAttribute("stroke-width", String(stroke.width));
+	if (stroke.style === "dashed") {
+		el.setAttribute("stroke-dasharray", `${stroke.width * 4} ${stroke.width * 3}`);
+	} else if (stroke.style === "dotted") {
+		el.setAttribute("stroke-linecap", "round");
+		el.setAttribute("stroke-dasharray", `0 ${stroke.width * 2}`);
+	}
+}
+
 function renderLine(shape: LineShape): HTMLElement {
 	const el = positioned(shape.frame, "pptx-line");
 	if (!shape.stroke) return el;
@@ -494,14 +553,7 @@ function renderLine(shape: LineShape): HTMLElement {
 	line.setAttribute("y1", "0");
 	line.setAttribute("x2", String(w));
 	line.setAttribute("y2", String(h));
-	line.setAttribute("stroke", shape.stroke.color);
-	line.setAttribute("stroke-width", String(shape.stroke.width));
-	if (shape.stroke.style === "dashed") {
-		line.setAttribute("stroke-dasharray", `${shape.stroke.width * 4} ${shape.stroke.width * 3}`);
-	} else if (shape.stroke.style === "dotted") {
-		line.setAttribute("stroke-linecap", "round");
-		line.setAttribute("stroke-dasharray", `0 ${shape.stroke.width * 2}`);
-	}
+	strokeSvg(line, shape.stroke);
 	svg.appendChild(line);
 	el.appendChild(svg);
 	return el;
